@@ -1,0 +1,49 @@
+name: CI/CD Frontend
+
+on:
+  push:
+    branches: [master, dev]
+  pull_request:
+    branches: [master, dev]
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Testes unitários (Vitest)
+        run: npm run test:unit
+      - name: Instalar navegador do Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Testes end-to-end (Playwright)
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: relatorio-playwright
+          path: playwright-report/
+
+  build:
+    # "CD": gera o build de produção apenas na branch master
+    needs: testes
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mangeflix-web-dist
+          path: dist/
